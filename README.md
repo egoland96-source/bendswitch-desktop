@@ -8,15 +8,16 @@ BendSwitch Desktop, Electron tabanlı modern arayüzü ve Go/WinDivert tabanlı 
 
 DPI motorunu başka hiçbir bağımlılığa ihtiyaç duymadan doğrudan çalıştırmak için:
 
-```bash
-git clone https://github.com/egoland96-source/knots-connect-desktop
-cd knots-connect-desktop
+```bat
+git clone https://github.com/egoland96-source/bendswitch-desktop C:\Dev\knots-vpn-desktop-v3
+cd C:\Dev\knots-vpn-desktop-v3\backend
+k_main.exe
 ```
 
-Ardından **`hizli-dpi-baslat.bat`** dosyasını çalıştırın:
-- Otomatik olarak **Yönetici (Administrator)** izni ister.
-- `k_main.exe` dosyasını projenin klonlandığı dizinden dinamik olarak tespit eder (sabit dizin gerektirmez).
+> **Not:** `k_main.exe` yönetici yetkisi gerektirir. Komut satırını **Yönetici olarak** açın veya `bendswitch-dpi-baslat.bat` dosyasını kullanın (otomatik UAC yükseltme yapar).
+
 - Discord, Roblox, YouTube ve tüm DPI engellerini anında aşar.
+- `backend\` klasörü klonla birlikte gelir — ek kurulum gerekmez.
 
 ---
 
@@ -107,14 +108,15 @@ Before running the project, make sure you have:
 
 ## Quick Start
 
-Clone the repository:
+Clone the repository (use this exact path so the DPI engine works out of the box):
 
-```bash
-git clone https://github.com/egoland96-source/knots-connect-desktop.git
-cd knots-connect-desktop
+```bat
+git clone https://github.com/egoland96-source/bendswitch-desktop C:\Dev\knots-vpn-desktop-v3
+cd C:\Dev\knots-vpn-desktop-v3\backend
+k_main.exe
 ```
 
-Install dependencies:
+Install UI dependencies (optional — only if running the Electron app):
 
 ```bash
 npm install
