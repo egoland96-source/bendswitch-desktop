@@ -32,6 +32,9 @@ set "K_BACKEND_DIR="
 if exist "%~dp0backend\k_main.exe" (
     set "K_MAIN_PATH=%~dp0backend\k_main.exe"
     set "K_BACKEND_DIR=%~dp0backend"
+) else if exist "%~dp0go-backend\k_main.exe" (
+    set "K_MAIN_PATH=%~dp0go-backend\k_main.exe"
+    set "K_BACKEND_DIR=%~dp0go-backend"
 ) else if exist "%~dp0resources\backend\k_main.exe" (
     set "K_MAIN_PATH=%~dp0resources\backend\k_main.exe"
     set "K_BACKEND_DIR=%~dp0resources\backend"
