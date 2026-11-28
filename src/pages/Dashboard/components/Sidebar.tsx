@@ -93,11 +93,11 @@ export const Sidebar: React.FC<Props> = ({ active = 'overview', onSelect, isVpnC
             boxShadow: '0 6px 18px rgba(59,130,246,0.35)',
           }}
         >
-          K
+          B
         </div>
         <div>
-          <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: '0.12em', color: '#F8FAFC', lineHeight: 1 }}>KNOTS</div>
-          <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.14em', color: '#A78BFA' }}>CONNECT</div>
+          <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: '0.12em', color: '#F8FAFC', lineHeight: 1 }}>BEND</div>
+          <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.14em', color: '#818CF8' }}>SWITCH</div>
         </div>
       </div>
 

@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useNavStore } from '../../store/navStore';
 import { SplitTunnelingSettings } from '../../components/settings/sections/SplitTunnelingSettings';
 import { useTranslation } from '../../store/languageStore';
+import { useDnsStore, DNS_PROVIDERS_LIST, DnsProviderKey } from '../../store/dnsStore';
 
 export const Settings: React.FC = () => {
   const { t, language, setLanguage } = useTranslation();
@@ -33,6 +34,19 @@ export const Settings: React.FC = () => {
   const [showSplitModal, setShowSplitModal] = useState(false);
   const [pingRunning, setPingRunning] = useState(false);
   const [pingResult, setPingResult] = useState<string | null>(null);
+
+  const dnsProvider = useDnsStore((s) => s.provider);
+  const dnsServers = useDnsStore((s) => s.currentServers);
+  const dnsLoading = useDnsStore((s) => s.loading);
+  const dnsFlushing = useDnsStore((s) => s.flushing);
+  const dnsStatusMsg = useDnsStore((s) => s.statusMessage);
+  const setDnsProvider = useDnsStore((s) => s.setProvider);
+  const flushDns = useDnsStore((s) => s.flushDns);
+  const loadDns = useDnsStore((s) => s.load);
+
+  React.useEffect(() => {
+    loadDns();
+  }, [loadDns]);
 
   const isSplitActive = operatingMode === 'hybrid';
 
@@ -262,6 +276,145 @@ export const Settings: React.FC = () => {
                   <div style={{ fontSize: 12, color: '#7E949F', marginTop: 2 }}>{t('settings.dnsProtectionDesc')}</div>
                 </div>
                 <Toggle checked={!!settings?.dnsLeakProtection} onChange={handleDnsProtectionToggle} />
+              </div>
+            </div>
+          </div>
+
+          {/* DNS Resolver & Flush Section */}
+          <div
+            style={{
+              background: '#111D26',
+              border: '1px solid #1E2D38',
+              borderRadius: 8,
+              padding: '20px 24px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 16,
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  color: '#7E949F',
+                }}
+              >
+                {t('settings.dnsSection')}
+              </div>
+              {dnsStatusMsg && (
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: '#34D399',
+                    background: 'rgba(52, 211, 153, 0.1)',
+                    border: '1px solid rgba(52, 211, 153, 0.25)',
+                    padding: '2px 8px',
+                    borderRadius: 4,
+                  }}
+                >
+                  ✓ {dnsStatusMsg}
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 500, color: '#EEF4F5' }}>
+                  {t('settings.dnsProviderTitle')}
+                </div>
+                <div style={{ fontSize: 12, color: '#7E949F', marginTop: 2 }}>
+                  {t('settings.dnsProviderDesc')}
+                </div>
+              </div>
+
+              {/* DNS Providers Grid */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
+                {DNS_PROVIDERS_LIST.map((p) => {
+                  const isSelected = dnsProvider === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setDnsProvider(p.id)}
+                      disabled={dnsLoading}
+                      style={{
+                        textAlign: 'left',
+                        background: isSelected ? 'rgba(99, 102, 241, 0.14)' : '#0D161C',
+                        border: isSelected ? '1px solid #818CF8' : '1px solid #1E2D38',
+                        borderRadius: 6,
+                        padding: '10px 12px',
+                        cursor: dnsLoading ? 'wait' : 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 600, color: isSelected ? '#C7D2FE' : '#EEF4F5' }}>
+                          {p.name}
+                        </span>
+                        {isSelected && (
+                          <span style={{ fontSize: 10, color: '#818CF8', fontWeight: 700 }}>● AKTİF</span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 11, color: '#7E949F', marginTop: 3 }}>
+                        {p.desc}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Flush DNS button & Status */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingTop: 12,
+                  borderTop: '1px solid #1E2D38',
+                  marginTop: 4,
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 500, color: '#EEF4F5' }}>
+                    {t('settings.flushDns')}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: '#7E949F', marginTop: 2 }}>
+                    {t('settings.flushDnsDesc')}
+                    {dnsServers && dnsServers.length > 0 && (
+                      <span style={{ marginLeft: 6, color: '#38BDF8', fontFamily: 'monospace' }}>
+                        [Aktif: {dnsServers.join(', ')}]
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => flushDns()}
+                  disabled={dnsFlushing}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    background: '#1A2730',
+                    border: '1px solid #2B3D4A',
+                    color: '#EEF4F5',
+                    fontSize: 12,
+                    fontWeight: 500,
+                    padding: '7px 14px',
+                    borderRadius: 6,
+                    cursor: dnsFlushing ? 'wait' : 'pointer',
+                  }}
+                >
+                  <RefreshCw size={13} className={dnsFlushing ? 'animate-spin' : ''} />
+                  {dnsFlushing ? 'Temizleniyor...' : 'Önbelleği Temizle'}
+                </button>
               </div>
             </div>
           </div>

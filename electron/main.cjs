@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, Menu, Tray, net, shell, screen, clipboard, 
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { spawn, execFile, exec } = require('child_process');
+const { spawn, execFile, exec, execFileSync } = require('child_process');
 const readline = require('readline');
 const updater = require('./updater.cjs');
 const { generateHWID } = require('./hwid.cjs');
@@ -79,9 +79,29 @@ const rpcCallbacks = new Map();
 let requestIdCounter = 0;
 let currentEngineMode = 'go'; // 'python' or 'go' (varsayılan Go motoru — k_main.exe)
 
-const BACKEND_DIR = app.isPackaged
-  ? path.join(process.resourcesPath, 'backend')
-  : path.resolve(path.join(__dirname, '..', 'backend'));
+function resolveBackendDir() {
+  const candidates = [
+    app.isPackaged ? path.join(process.resourcesPath, 'backend') : null,
+    path.resolve(path.join(__dirname, '..', 'backend')),
+    path.resolve(path.join(process.cwd(), 'backend')),
+    path.resolve(path.join(app.getAppPath(), '..', 'backend')),
+    path.resolve(path.join(app.getAppPath(), 'backend')),
+    path.resolve(__dirname),
+    path.join('C:', 'Dev', 'knots-vpn-desktop-v3', 'backend'),
+  ].filter(Boolean);
+
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'k_main.exe'))) {
+      bootLog(`[BendSwitch] k_main.exe bulundu: ${path.join(dir, 'k_main.exe')}`);
+      return dir;
+    }
+  }
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'backend')
+    : path.resolve(path.join(__dirname, '..', 'backend'));
+}
+
+const BACKEND_DIR = resolveBackendDir();
 const PYTHON_SCRIPT_PATH = path.join(BACKEND_DIR, 'k_main.py');
 const GO_ENGINE_PATH = path.join(BACKEND_DIR, 'k_main.exe'); // Go compiled binary
 
@@ -106,6 +126,7 @@ let appSettingsMemory = {
   aggressiveMode: true,
   adblock: true,
   dnsMode: 'local', // local | cloudflare
+  dnsProvider: 'cloudflare', // cloudflare | google | quad9 | adguard | opendns | local
   wireguardEnabled: true,
   operatingMode: 'hybrid', // 'gaming' | 'hybrid' | 'privacy' — varsayılan: Hibrit (VPN + DPI)
   splitTunneling: {
@@ -135,6 +156,7 @@ const SETTING_KEYS = new Set([
   'adblock',
   'encryptionMethod',
   'dnsMode',
+  'dnsProvider',
   'wireguardEnabled',
   'operatingMode',
   'splitTunneling',
@@ -273,6 +295,15 @@ function startGoProcess() {
   });
 
   goReadLine.on('line', (line) => {
+    // Yerel DoH proxy hazır/başarısız sinyalleri (JSON değil, düz satır).
+    if (line === 'DNS_PROXY_READY') {
+      applyLoopbackDNS();
+      return;
+    }
+    if (line === 'DNS_PROXY_FAILED') {
+      console.error('[dns] Go DNS proxy başlatılamadı (port 53 dolu?), sistem DNS değiştirilmedi');
+      return;
+    }
     try {
       // Handle telemetry messages from Go engine
       if (line.startsWith('TELEMETRY:')) {
@@ -332,6 +363,7 @@ function startGoProcess() {
 
     if (wasUserStopped) {
       console.log('[Electron] Go motoru kullanıcı tarafından durduruldu, yeniden başlatılmiyor.');
+      restoreLoopbackDNS();
       return;
     }
 
@@ -364,6 +396,261 @@ function stopEngineProcess() {
     goProcess = null;
     try { goReadLine?.close(); } catch {}
     goReadLine = null;
+  }
+}
+
+// =========================================================================
+// DNS ZEHİRLEMESİ KORUMASI — Yerel DoH proxy
+//
+// Go motoru 127.0.0.1:53'te bir DoH proxy çalıştırır (DNS_PROXY_READY sinyali).
+// ISS, Roblox gibi engel domainlerini sahte IP'ye (örn. 195.175.254.2) çözer;
+// SNI-split/ttl-fake bunu aşamaz çünkü bağlantı en başta yanlış sunucuya gider.
+// Bu yüzden aktif fiziksel arayüzün DNS'i 127.0.0.1'e yönlendirilir; proxy tüm
+// sorguları şifreli DoH (HTTPS/443, ISS'in UDP 53 engeline takılmaz) ile çözer.
+// Orijinal DNS state dosyasına yazılır; çıkışta/durdurmada geri yüklenir.
+// =========================================================================
+let dnsLoopbackActive = false;
+let dnsOriginalServers = null;
+let dnsTargetIfIndex = null;
+function dnsStateFile() {
+  return path.join(app.getPath('userData'), 'dns-loopback-state.json');
+}
+
+function runPS(script) {
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      { windowsHide: true, timeout: 15000 },
+      (err, stdout, stderr) => {
+        resolve({ ok: !err, stdout: (stdout || '').trim(), stderr: (stderr || '').trim() });
+      }
+    );
+  });
+}
+
+function psQuote(s) {
+  return `'${String(s == null ? '' : s).replace(/'/g, "''")}'`;
+}
+
+// NRPT (Name Resolution Policy Table) kuralları arayüz DNS'ini ezer. Bağlı olmayan
+// bir VPN'in (ör. Proton) bıraktığı "{.} -> 10.2.0.1" gibi bayat bir kural, TÜM
+// sorguları ölü sunucuya zorlayarak 127.0.0.1 DoH proxy'mizi bypass eder ve Roblox
+// yine zehirli IP'ye düşer. Bu yüzden tüm DNS'i başka sunucuya zorlayan wildcard
+// kuralları etkisizleştirip yedekliyoruz. Kurumsal split-DNS (özgül namespace)
+// kurallarına dokunmuyoruz. Çıkışta geri eklemiyoruz: hedefi ölü olan bayat kuralı
+// geri yüklemek DNS'i yeniden bozar; VPN kendi kuralını bağlanınca zaten oluşturur.
+async function neutralizeConflictingNrpt() {
+  try {
+    const q = await runPS(
+      `@(Get-DnsClientNrptRule | ForEach-Object { [PSCustomObject]@{ Name=$_.Name; Namespace=($_.Namespace -join '|'); Servers=(($_.NameServers | ForEach-Object { $_.IPAddressToString }) -join ','); Comment=$_.Comment; DisplayName=$_.DisplayName } }) | ConvertTo-Json -Depth 3 -Compress`
+    );
+    if (!q.ok) return;
+    let rules = [];
+    try {
+      const parsed = JSON.parse(q.stdout);
+      rules = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+    } catch { return; }
+    const conflicting = rules.filter((r) =>
+      r && r.Servers && !String(r.Servers).split(',').includes('127.0.0.1') &&
+      (r.Namespace === '.' || r.Namespace === '{.}')
+    );
+    if (conflicting.length === 0) return;
+    try {
+      const backupFile = path.join(app.getPath('userData'), 'nrpt-removed-backup.json');
+      let prev = [];
+      try { prev = JSON.parse(fs.readFileSync(backupFile, 'utf8')); } catch {}
+      fs.writeFileSync(backupFile, JSON.stringify([...(Array.isArray(prev) ? prev : []), ...conflicting], null, 2));
+    } catch {}
+    const removal = conflicting.map((r) => `Remove-DnsClientNrptRule -Name ${psQuote(r.Name)} -Force`).join('; ');
+    const res = await runPS(`${removal}; Clear-DnsClientCache`);
+    if (res.ok) {
+      console.log('[dns] çakışan NRPT kuralı temizlendi (VPN DNS hijack): ' +
+        conflicting.map((r) => `${r.DisplayName || r.Name} -> ${r.Servers}`).join('; '));
+    } else {
+      console.error('[dns] NRPT kuralı kaldırılamadı: ' + res.stderr);
+    }
+  } catch (e) {
+    console.error('[dns] neutralizeConflictingNrpt hata:', e.message);
+  }
+}
+
+async function applyLoopbackDNS() {
+  if (dnsLoopbackActive) return;
+  try {
+    const { ifIndex } = await getPhysicalGateway();
+    if (!ifIndex) {
+      console.error('[dns] aktif fiziksel arayüz bulunamadı, DNS değiştirilmedi');
+      return;
+    }
+    const cur = await runPS(
+      `(Get-DnsClientServerAddress -InterfaceIndex ${ifIndex} -AddressFamily IPv4).ServerAddresses | ConvertTo-Json -Compress`
+    );
+    let servers = [];
+    try {
+      const parsed = JSON.parse(cur.stdout);
+      servers = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+    } catch {}
+    // Zaten loopback ise (ör. önceki oturumdan kalma) original olarak kaydetme.
+    servers = servers.filter((s) => s && s !== '127.0.0.1');
+
+    dnsOriginalServers = servers;
+    dnsTargetIfIndex = ifIndex;
+    try {
+      fs.writeFileSync(dnsStateFile(), JSON.stringify({ ifIndex, servers, ts: Date.now() }));
+    } catch {}
+
+    const res = await runPS(`Set-DnsClientServerAddress -InterfaceIndex ${ifIndex} -ServerAddresses 127.0.0.1; Clear-DnsClientCache`);
+    if (res.ok) {
+      dnsLoopbackActive = true;
+      console.log(`[dns] sistem DNS 127.0.0.1 (DoH proxy) yapıldı + önbellek temizlendi | ifIndex=${ifIndex} | original=${JSON.stringify(servers)}`);
+      await neutralizeConflictingNrpt();
+    } else {
+      console.error('[dns] DNS ayarlanamadı: ' + res.stderr);
+      dnsOriginalServers = null;
+      dnsTargetIfIndex = null;
+      try { fs.unlinkSync(dnsStateFile()); } catch {}
+    }
+  } catch (e) {
+    console.error('[dns] applyLoopbackDNS hata:', e.message);
+  }
+}
+
+function getDnsRestoreState() {
+  if (dnsLoopbackActive && dnsTargetIfIndex) {
+    return { ifIndex: dnsTargetIfIndex, servers: dnsOriginalServers || [] };
+  }
+  try {
+    return JSON.parse(fs.readFileSync(dnsStateFile(), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function dnsRestoreScript(state) {
+  if (!state || !state.ifIndex) return null;
+  const servers = Array.isArray(state.servers) ? state.servers.filter((s) => s && s !== '127.0.0.1') : [];
+  if (servers.length > 0) {
+    const list = servers.map((s) => `'${s}'`).join(',');
+    return `Set-DnsClientServerAddress -InterfaceIndex ${state.ifIndex} -ServerAddresses ${list}; Clear-DnsClientCache`;
+  }
+  return `Set-DnsClientServerAddress -InterfaceIndex ${state.ifIndex} -ResetServerAddresses; Clear-DnsClientCache`;
+}
+
+function clearDnsState() {
+  dnsLoopbackActive = false;
+  dnsOriginalServers = null;
+  dnsTargetIfIndex = null;
+  try { fs.unlinkSync(dnsStateFile()); } catch {}
+}
+
+async function restoreLoopbackDNS() {
+  const script = dnsRestoreScript(getDnsRestoreState());
+  if (!script) {
+    clearDnsState();
+    return;
+  }
+  const res = await runPS(script);
+  if (res.ok) console.log('[dns] sistem DNS geri yüklendi');
+  else console.error('[dns] DNS geri yükleme hata: ' + res.stderr);
+  clearDnsState();
+}
+
+// Çıkış/güncelleme sırasında process'in PowerShell bitmeden kapanmasını önler.
+function restoreLoopbackDNSSync() {
+  const script = dnsRestoreScript(getDnsRestoreState());
+  if (!script) {
+    clearDnsState();
+    return;
+  }
+  try {
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      windowsHide: true,
+      timeout: 15000,
+    });
+    console.log('[dns] sistem DNS geri yüklendi (sync)');
+  } catch (e) {
+    console.error('[dns] sync DNS geri yükleme hata:', e.message);
+  }
+  clearDnsState();
+}
+
+// =========================================================================
+// SİSTEM DNS YÖNETİMİ — Güvenli DNS Sağlayıcıları & Önbellek Temizleme
+// =========================================================================
+const DNS_PROVIDERS = {
+  cloudflare: { id: 'cloudflare', name: 'Cloudflare', desc: '1.1.1.1 — En Hızlı & Gizlilik Odaklı', servers: ['1.1.1.1', '1.0.0.1'] },
+  google: { id: 'google', name: 'Google DNS', desc: '8.8.8.8 — Yüksek Erişilebilirlik', servers: ['8.8.8.8', '8.8.4.4'] },
+  quad9: { id: 'quad9', name: 'Quad9', desc: '9.9.9.9 — Zararlı Yazılım Engelleme', servers: ['9.9.9.9', '149.112.112.112'] },
+  adguard: { id: 'adguard', name: 'AdGuard DNS', desc: '94.140.14.14 — Reklam & Takipçi Filtresi', servers: ['94.140.14.14', '94.140.15.15'] },
+  opendns: { id: 'opendns', name: 'OpenDNS', desc: '208.67.222.222 — Cisco Güvenlik Ağı', servers: ['208.67.222.222', '208.67.220.220'] },
+  local: { id: 'local', name: 'Otomatik (DHCP / ISS)', desc: 'İnternet Servis Sağlayıcısı Varsayılanı', servers: [] },
+};
+
+async function setSystemDnsProvider(providerKey) {
+  const provider = DNS_PROVIDERS[providerKey] || DNS_PROVIDERS.cloudflare;
+  appSettingsMemory.dnsProvider = providerKey;
+  saveAppSettings();
+
+  try {
+    const { ifIndex } = await getPhysicalGateway();
+    if (!ifIndex) {
+      return { success: false, message: 'Aktif ağ kartı bulunamadı.' };
+    }
+
+    let cmd;
+    if (provider.servers.length > 0) {
+      const sList = provider.servers.map((s) => `'${s}'`).join(',');
+      cmd = `Set-DnsClientServerAddress -InterfaceIndex ${ifIndex} -ServerAddresses ${sList}; Clear-DnsClientCache`;
+    } else {
+      cmd = `Set-DnsClientServerAddress -InterfaceIndex ${ifIndex} -ResetServerAddresses; Clear-DnsClientCache`;
+    }
+    const res = await runPS(cmd);
+    if (res.ok) {
+      bootLog(`[DNS] Sağlayıcı güncellendi: ${provider.name} | Sunucular: ${provider.servers.join(', ')}`);
+      return { success: true, provider: providerKey, servers: provider.servers, message: `DNS başarıyla ${provider.name} olarak güncellendi.` };
+    } else {
+      bootLog(`[DNS] Hata: ${res.stderr}`);
+      return { success: false, message: `DNS değiştirilemedi: ${res.stderr}` };
+    }
+  } catch (err) {
+    return { success: false, message: err.message };
+  }
+}
+
+async function flushSystemDns() {
+  try {
+    const res = await runPS('Clear-DnsClientCache');
+    bootLog('[DNS] Önbellek temizlendi (Clear-DnsClientCache)');
+    return { success: res.ok, message: res.ok ? 'DNS önbelleği başarıyla temizlendi.' : res.stderr };
+  } catch (err) {
+    return { success: false, message: err.message };
+  }
+}
+
+async function getSystemDnsStatus() {
+  try {
+    const { ifIndex, gateway } = await getPhysicalGateway();
+    let servers = [];
+    if (ifIndex) {
+      const cur = await runPS(
+        `@(Get-DnsClientServerAddress -InterfaceIndex ${ifIndex} -AddressFamily IPv4).ServerAddresses | ConvertTo-Json -Compress`
+      );
+      try {
+        const parsed = JSON.parse(cur.stdout);
+        servers = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+      } catch {}
+    }
+    return {
+      success: true,
+      provider: appSettingsMemory.dnsProvider || 'cloudflare',
+      currentServers: servers,
+      ifIndex,
+      gateway,
+      providers: DNS_PROVIDERS,
+    };
+  } catch (err) {
+    return { success: false, error: err.message, currentServers: [] };
   }
 }
 
@@ -1048,6 +1335,7 @@ function createWindow() {
       initH = Math.min(700, Math.max(600, sh - 64));
     } catch (_) { /* screen hazır değilse varsayılan */ }
     mainWindow = new BrowserWindow({
+      title: 'BendSwitch',
       width: initW,
       height: initH,
       minWidth: 860,
@@ -1520,7 +1808,30 @@ ipcMain.handle('knots:updateSetting', async (event, key, value) => {
       console.error(`[Electron] set_adblock RPC iletilemedi: ${err.message}`);
     }
   }
+
+  // dnsProvider değişikliğini sistem adaptörüne yansıt
+  if (key === 'dnsProvider' && typeof value === 'string') {
+    setSystemDnsProvider(value).catch((err) => {
+      console.error('[Electron] setSystemDnsProvider hata:', err.message);
+    });
+  }
+
   return { success: true };
+});
+
+// =========================================================================
+// DNS IPC HANDLERLARI
+// =========================================================================
+ipcMain.handle('knots:setDnsProvider', async (_e, providerKey) => {
+  return await setSystemDnsProvider(providerKey);
+});
+
+ipcMain.handle('knots:flushDns', async () => {
+  return await flushSystemDns();
+});
+
+ipcMain.handle('knots:getDnsStatus', async () => {
+  return await getSystemDnsStatus();
 });
 
 ipcMain.handle('window:minimize', async () => mainWindow?.minimize());
@@ -2223,6 +2534,7 @@ try {
 // Custom updater (updater.cjs) ve Electron app event'i için aynı koruma
 app.on('before-quit-for-update', () => {
   console.log('[Electron] app before-quit-for-update — terminating engines (SIGKILL)');
+  restoreLoopbackDNSSync();
   terminateEnginesForUpdate();
 });
 try {
@@ -2260,6 +2572,8 @@ app.whenReady().then(async () => {
   bootLog(`whenReady OK | dir=${__dirname}`);
   Menu.setApplicationMenu(null);
   loadAppSettings();
+  // Önceki oturum crash ile kapandıysa 127.0.0.1'de kalan DNS'i geri yükle.
+  restoreLoopbackDNSSync();
   try {
     await ensureWireGuardSetup();
   } catch (err) {
@@ -2326,13 +2640,13 @@ app.whenReady().then(async () => {
     const trayIcon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
     tray = new Tray(trayIcon);
     const trayMenu = Menu.buildFromTemplate([
-      { label: 'KNOTS — Aç', click: () => { showMainWindow(); } },
+      { label: 'BendSwitch — Aç', click: () => { showMainWindow(); } },
       { type: 'separator' },
       { label: 'Mini Mode (Küçük kare)', click: () => { showMainWindow(); if (mainWindow) mainWindow.webContents.send('knots:miniMode', { active: true }); } },
       { type: 'separator' },
       { label: 'Çıkış (motoru da kapat)', click: () => { trayQuitFromMenu = true; stopSplitMonitor(); clearSplitRoutesSync(); stopEngineProcess(); stopSmartSplitEngines(); app.quit(); } },
     ]);
-    tray.setToolTip('Knots Connect');
+    tray.setToolTip('BendSwitch');
     tray.setContextMenu(trayMenu);
     tray.on('click', () => showMainWindow());
     tray.on('double-click', () => showMainWindow());
@@ -2375,6 +2689,7 @@ app.on('window-all-closed', (e) => {
 });
 
 app.on('will-quit', () => {
+  restoreLoopbackDNSSync();
   stopSplitMonitor();
   clearSplitRoutesSync();
   stopEngineProcess();

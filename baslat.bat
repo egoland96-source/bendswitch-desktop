@@ -1,30 +1,40 @@
 @echo off
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
-title Knots Connect - Gelistirici ve Baslatma Araci
+title BendSwitch - Gelistirici ve Baslatma Araci
 
 :menu
 cls
 echo ========================================================
-echo               KNOTS CONNECT DESKTOP & ENGINE
+echo               BENDSWITCH DESKTOP & ENGINE
 echo ========================================================
 echo.
 echo   [1] Masaustu Uygulamasini Baslat (Electron + Vite Dev)
-echo   [2] Go DPI Motorunu Derle (go-backend -> backend/k_main.exe)
-echo   [3] TypeScript Tip Kontrolu Yap (npm run typecheck)
-echo   [4] Mobil Uygulamayi Baslat (Expo React Native)
-echo   [5] WinDivert Surucusunu Durdur / Sifirla
+echo   [2] Hizli DPI Motorunu Baslat (k_main.exe - Yonetici)
+echo   [3] Go DPI Motorunu Derle (go-backend -> backend/k_main.exe)
+echo   [4] TypeScript Tip Kontrolu Yap (npm run typecheck)
+echo   [5] Mobil Uygulamayi Baslat (Expo React Native)
+echo   [6] WinDivert Surucusunu Durdur / Sifirla
 echo   [0] Cikis
 echo.
 echo ========================================================
-set /p secim="Seciminiz (0-5): "
+set /p secim="Seciminiz (0-6): "
 
 if "%secim%"=="1" goto dev_desktop
-if "%secim%"=="2" goto build_go
-if "%secim%"=="3" goto typecheck
-if "%secim%"=="4" goto dev_mobile
-if "%secim%"=="5" goto reset_windivert
+if "%secim%"=="2" goto start_dpi
+if "%secim%"=="3" goto build_go
+if "%secim%"=="4" goto typecheck
+if "%secim%"=="5" goto dev_mobile
+if "%secim%"=="6" goto reset_windivert
 if "%secim%"=="0" exit /b 0
+
+echo Gecersiz secim, lutfen tekrar deneyin.
+timeout /t 2 >nul
+goto menu
+
+:start_dpi
+call "%~dp0hizli-dpi-baslat.bat"
+goto menu
 
 echo Gecersiz secim, lutfen tekrar deneyin.
 timeout /t 2 >nul
@@ -32,7 +42,7 @@ goto menu
 
 :dev_desktop
 cls
-echo [1/1] Knots Desktop Dev modu baslatiliyor...
+echo [1/1] BendSwitch Desktop Dev modu baslatiliyor...
 call npm run dev
 pause
 goto menu

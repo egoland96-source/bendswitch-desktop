@@ -9,7 +9,8 @@
   ; Uygulama ve motor süreçlerini kapat (dosyalar değiştirilirken kilitlenmesin)
   DetailPrint "Eski süreçler kapatılıyor..."
   ExecWait '"$SYSDIR\taskkill.exe" /F /IM k_main.exe /T'   ; Go motoru
-  ExecWait '"$SYSDIR\taskkill.exe" /F /IM Knots Connect.exe /T'  ; ana uygulama
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM BendSwitch.exe /T'  ; ana uygulama
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM "Knots Connect.exe" /T'  ; eski sürüm adı
   ExecWait '"$SYSDIR\taskkill.exe" /F /IM electron.exe /T'
 
   ; Eski Python tabanlı kalıntıları temizle — yeni sürüm yalnız Go motoru kullanır

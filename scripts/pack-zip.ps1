@@ -5,7 +5,7 @@ $version = $pkg.version
 $unpacked = Join-Path $root "release\win-unpacked"
 if (-not (Test-Path $unpacked)) { Write-Error "win-unpacked not found: $unpacked"; exit 1 }
 
-$fullZip = Join-Path $root "release\Knots-Connect-$version.zip"
+$fullZip = Join-Path $root "release\BendSwitch-$version.zip"
 $updateZip = Join-Path $root "release\update-$version.zip"
 
 if (Test-Path $fullZip) { Remove-Item $fullZip -Force }

@@ -38,6 +38,9 @@ contextBridge.exposeInMainWorld('knots', {
   updateSetting: (key, value) => ipcRenderer.invoke('knots:updateSetting', key, value).catch(() => {}),
   getDnsMode: () => ipcRenderer.invoke('knots:getSettings').then(s=>s?.dnsMode||'local').catch(()=>'local'),
   setDnsMode: (mode) => ipcRenderer.invoke('knots:updateSetting', 'dnsMode', mode).catch(() => {}),
+  setDnsProvider: (provider) => ipcRenderer.invoke('knots:setDnsProvider', provider).catch(() => ({ success: false })),
+  flushDns: () => ipcRenderer.invoke('knots:flushDns').catch(() => ({ success: false })),
+  getDnsStatus: () => ipcRenderer.invoke('knots:getDnsStatus').catch(() => ({ success: false, currentServers: [] })),
 
   // WireGuard VPN — satın alınan sunucuya tam tünel
   wgStatus: () => ipcRenderer.invoke('knots:wgStatus').catch(() => ({ running: false, installed: false })),

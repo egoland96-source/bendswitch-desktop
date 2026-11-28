@@ -100,6 +100,15 @@ func main() {
 		return
 	}
 
+	// --- Yerel DoH DNS proxy (DNS zehirlemesini aşmak için) ---
+	// WinDivert'ten önce başlar; Electron DNS_PROXY_READY sinyaliyle sistem DNS'ini
+	// 127.0.0.1'e yönlendirir. Port doluysa DNS_PROXY_FAILED yayar, DNS değişmez.
+	// Yalnızca ana motor (full/smart-split) başlatır; ikincil Smart Split
+	// instance'ları (game-bypass/social-vpn) aynı porta bağlanmaya çalışmaz.
+	if mode != dpiModeGameBypass && mode != dpiModeSocialVPN {
+		StartDNSProxy()
+	}
+
 	// --- Blacklist & AdBlock ---
 	blacklist := LoadBlacklist()
 	LoadAdBlocklist()

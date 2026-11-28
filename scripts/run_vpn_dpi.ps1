@@ -1,11 +1,14 @@
 # PowerShell script to launch VPN server and DPI engine together
 # Adjust the paths below to match your VPN executable and DPI binary.
 
-$vpnPath = "C:/Dev/knots-vpn-desktop-v3/backend/vpn_server.exe"  # <-- replace with actual VPN server executable
-$dpiPath = "C:/Dev/knots-vpn-desktop-v3/backend/k_main.exe"
+$rootDir = Split-Path -Parent $PSScriptRoot
+$backendDir = Join-Path $rootDir "backend"
+
+$vpnPath = Join-Path $backendDir "vpn_server.exe"  # <-- replace with actual VPN server executable
+$dpiPath = Join-Path $backendDir "k_main.exe"
 
 # Optional: arguments for VPN server (e.g., config file)
-$vpnArgs = "--config C:/Dev/knots-vpn-desktop-v3/backend/vpn_config.json"
+$vpnArgs = "--config $(Join-Path $backendDir 'vpn_config.json')"
 
 # Optional: arguments for DPI engine (enable techniques)
 $dpiArgs = "--ttl-fake --sni-split"

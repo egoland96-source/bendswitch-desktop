@@ -1,8 +1,29 @@
-# Knots Connect Desktop
+# BendSwitch Desktop (Eski adı: Knots Connect)
 
-A privacy-focused desktop client for smart hybrid routing, traffic control, and secure network management.
+A privacy-focused desktop client for smart hybrid routing, DPI bypass, DNS management, and secure network control.
 
-Knots Connect Desktop is built as a desktop application with an Electron-based UI and a Go-powered routing engine. It is designed to combine privacy-aware networking, low-latency traffic decisions, and a streamlined user experience for desktop users.
+BendSwitch Desktop, Electron tabanlı modern arayüzü ve Go/WinDivert tabanlı yüksek performanslı DPI baypas çekirdeğini bir araya getirir.
+
+## ⚡ Hızlı DPI Kurulumu ve Başlatma (Git Clone)
+
+DPI motorunu başka hiçbir bağımlılığa ihtiyaç duymadan doğrudan çalıştırmak için:
+
+```bash
+git clone https://github.com/egoland96-source/knots-connect-desktop
+cd knots-connect-desktop
+```
+
+Ardından **`hizli-dpi-baslat.bat`** dosyasını çalıştırın:
+- Otomatik olarak **Yönetici (Administrator)** izni ister.
+- `k_main.exe` dosyasını projenin klonlandığı dizinden dinamik olarak tespit eder (sabit dizin gerektirmez).
+- Discord, Roblox, YouTube ve tüm DPI engellerini anında aşar.
+
+---
+
+## 🛡️ DNS Yönetimi & Güncelleme
+- **Entegre DNS Sağlayıcıları**: Cloudflare (1.1.1.1), Google DNS (8.8.8.8), Quad9 (9.9.9.9), AdGuard DNS (94.140.14.14).
+- **Tek Tıkla DNS Temizleme (Flush DNS)**: Sistem önbelleğini `ipconfig /flushdns` ile anında sıfırlar.
+- **DNS Zehirlenmesi Koruması**: ISS sahte IP yönlendirmelerini engeller.
 
 ## Overview
 

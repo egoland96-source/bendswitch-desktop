@@ -24,11 +24,44 @@ const (
 	SecondaryDoH = CloudflareDoH
 )
 
+// dohBootstrap, DoH sunucularının hostname'lerini doğrudan IP'ye eşler.
+// Sistem DNS'i 127.0.0.1'deki yerel proxy'ye yönlendirildiğinde, proxy'nin kendi
+// DoH istemcisi sunucu adını çözmek için again kendine başvurur (bootstrap döngüsü).
+// Sabit IP'ler bu döngüyü ve ISS'in DoH sunucusuna yönelik DNS zehirlemesini önler.
+// TLS sertifika doğrulaması yine hostname üzerinden yapılır (ServerName değişmez).
+var dohBootstrap = map[string][]string{
+	"dns.adguard-dns.com":         {"94.140.14.14:443", "94.140.15.15:443"},
+	"security.cloudflare-dns.com": {"1.1.1.2:443", "1.0.0.2:443"},
+	"cloudflare-dns.com":          {"1.1.1.1:443", "1.0.0.1:443"},
+}
+
+func dohDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	d := &net.Dialer{Timeout: 3 * time.Second}
+	host, port, err := net.SplitHostPort(addr)
+	if err == nil && port == "443" {
+		if ips, ok := dohBootstrap[host]; ok {
+			var lastErr error
+			for _, ip := range ips {
+				conn, derr := d.DialContext(ctx, network, ip)
+				if derr == nil {
+					return conn, nil
+				}
+				lastErr = derr
+			}
+			if lastErr != nil {
+				return nil, lastErr
+			}
+		}
+	}
+	return d.DialContext(ctx, network, addr)
+}
+
 var (
 	httpClient = &http.Client{
 		Timeout: 4 * time.Second,
 		Transport: &http.Transport{
 			ForceAttemptHTTP2: true,
+			DialContext:       dohDialContext,
 		},
 	}
 	dohMu sync.RWMutex
