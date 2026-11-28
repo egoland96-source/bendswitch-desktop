@@ -1,12 +1,14 @@
-# BendSwitch Desktop (Eski adı: Knots Connect)
+# BendSwitch Desktop
 
-A privacy-focused desktop client for smart hybrid routing, DPI bypass, DNS management, and secure network control.
+**DPI bypass & WireGuard VPN client for Windows — fast, lightweight, open.**
 
-BendSwitch Desktop, Electron tabanlı modern arayüzü ve Go/WinDivert tabanlı yüksek performanslı DPI baypas çekirdeğini bir araya getirir.
+BendSwitch combines an Electron-based UI with a Go/WinDivert-powered DPI engine to unblock censored content (Discord, Roblox, YouTube, and more) without a traditional VPN subscription.
 
-## ⚡ Hızlı DPI Kurulumu ve Başlatma (Git Clone)
+---
 
-DPI motorunu başka hiçbir bağımlılığa ihtiyaç duymadan doğrudan çalıştırmak için:
+## ⚡ Quick Start — DPI Engine Only
+
+No build steps needed. Clone and run:
 
 ```bat
 git clone https://github.com/egoland96-source/bendswitch-desktop C:\Dev\knots-vpn-desktop-v3
@@ -14,237 +16,104 @@ cd C:\Dev\knots-vpn-desktop-v3\backend
 k_main.exe
 ```
 
-> **Not:** `k_main.exe` yönetici yetkisi gerektirir. Komut satırını **Yönetici olarak** açın veya `bendswitch-dpi-baslat.bat` dosyasını kullanın (otomatik UAC yükseltme yapar).
+> **Run as Administrator** — WinDivert requires kernel-level access.  
+> `k_main.exe`, `WinDivert.dll` and `WinDivert64.sys` are included in the repo — no extra downloads.
 
-- Discord, Roblox, YouTube ve tüm DPI engellerini anında aşar.
-- `backend\` klasörü klonla birlikte gelir — ek kurulum gerekmez.
+Or use the auto-elevating launcher (UAC prompt handled automatically):
+
+```bat
+bendswitch-dpi-baslat.bat
+```
 
 ---
 
-## 🛡️ DNS Yönetimi & Güncelleme
-- **Entegre DNS Sağlayıcıları**: Cloudflare (1.1.1.1), Google DNS (8.8.8.8), Quad9 (9.9.9.9), AdGuard DNS (94.140.14.14).
-- **Tek Tıkla DNS Temizleme (Flush DNS)**: Sistem önbelleğini `ipconfig /flushdns` ile anında sıfırlar.
-- **DNS Zehirlenmesi Koruması**: ISS sahte IP yönlendirmelerini engeller.
+## 🖥️ Desktop App — Full Installation
 
-## Overview
+Download the latest installer from [Releases](https://github.com/egoland96-source/bendswitch-desktop/releases):
 
-Knots Connect aims to provide:
-- Flexible routing and split-tunnel behavior
-- Privacy-first network handling
-- Lightweight desktop experience
-- Cross-platform desktop client architecture
-- Modern UI built with React and Vite
+| File | Description |
+|------|-------------|
+| `BendSwitch Setup x.x.x.exe` | NSIS installer (recommended) |
+| `BendSwitch-x.x.x.zip` | Portable, no install needed |
 
-This project blends a modern frontend with a native desktop shell and backend networking logic for route optimization and policy enforcement.
+Launch the app **as Administrator** for DPI and WireGuard features to work.
 
-## Architecture
-
-The application follows a modular architecture:
-
-```text
-+-------------------------------------------------------+
-|                     Electron UI Layer                  |
-|          (React + Vite + TypeScript + Tailwind)      |
-+-------------------------------------------------------+
-                         |
-                         v
-+-------------------------------------------------------+
-|            Desktop Bridge / IPC Communication        |
-+-------------------------------------------------------+
-                         |
-                         v
-+-------------------------------------------------------+
-|            Go Core Routing Engine / Network Layer     |
-|      (Traffic handling, routing decisions, filtering) |
-+-------------------------------------------------------+
-```
-
-### Frontend
-- Electron
-- React 18
-- TypeScript
-- Vite
-- Tailwind CSS
-
-### Backend / Core
-- Go
-- Network routing and tunnel logic
-- Desktop process coordination
-- Policy-driven traffic management
+---
 
 ## Features
 
-- Smart split routing
-- Privacy-oriented network flow handling
-- Local traffic decision engine
-- Desktop-first user experience
-- Native application packaging for Windows
-- Modern responsive interface
-- Routing and network policy controls
-
-## Tech Stack
-
-### Desktop App
-- Electron
-- React
-- TypeScript
-- Vite
-
-### Routing / Core Logic
-- Go
-
-### Packaging / Deployment
-- electron-builder
-- PowerShell scripts for Windows automation
-
-## Requirements
-
-Before running the project, make sure you have:
-
-- Node.js 18+
-- npm or yarn
-- Go 1.20+
-- Windows environment for production packaging support
-
-## Quick Start
-
-Clone the repository (use this exact path so the DPI engine works out of the box):
-
-```bat
-git clone https://github.com/egoland96-source/bendswitch-desktop C:\Dev\knots-vpn-desktop-v3
-cd C:\Dev\knots-vpn-desktop-v3\backend
-k_main.exe
-```
-
-Install UI dependencies (optional — only if running the Electron app):
-
-```bash
-npm install
-```
-
-Run in development mode:
-
-```bash
-npm run dev
-```
-
-This starts the Vite frontend and Electron app together.
-
-## Available Scripts
-
-```bash
-npm run dev
-```
-Starts the app in development mode.
-
-```bash
-npm run typecheck
-```
-Runs TypeScript checking without emitting build artifacts.
-
-```bash
-npm run build
-```
-Builds the frontend bundle.
-
-```bash
-npm run build:win
-```
-Runs type checks, builds the frontend, and packages the Windows desktop app.
-
-```bash
-npm run pack:zip
-```
-Runs a packaging helper script for archive generation.
-
-## Building for Windows
-
-To build a Windows distribution:
-
-```bash
-npm run build:win
-```
-
-This uses Electron Builder to produce desktop installer artifacts in the release folder.
-
-## Project Structure
-
-```text
-knots-connect-desktop/
-├── electron/              # Electron main process and desktop integration
-├── go-backend/            # Go-based backend logic
-├── public/                # Static assets
-├── scripts/               # Utility and packaging scripts
-├── src/                   # React frontend source
-├── build/                 # Build resources / icons / packaging assets
-├── package.json           # Node project metadata and scripts
-├── tsconfig.json          # TypeScript configuration
-├── vite.config.ts         # Vite config
-├── index.html             # HTML entry point
-├── go.mod                 # Go module definition
-├── .gitignore             # Git ignore rules
-├── README.md              # Project overview
-├── COPYRIGHT              # Repository copyright notice
-└── ...
-```
-
-## Privacy and Security
-
-Knots Connect is positioned as a privacy-focused application, with a design emphasis on:
-- local traffic decisions
-- user-controlled routing
-- minimal collection and reduced telemetry
-- secure desktop application boundaries
-
-Please note that all privacy claims should be backed by implementation details, architecture notes, and audit evidence. If the project is intended to handle sensitive traffic or user metadata, it is strongly recommended to document:
-- what data is collected
-- where data is stored
-- whether traffic is logged locally or remotely
-- how encryption, key management, and route policy decisions are enforced
-
-## Roadmap
-
-Planned areas for future work may include:
-- improved route policy controls
-- stronger security and auditing documentation
-- backend and frontend separation cleanup
-- additional platform packaging support
-- release verification and signing workflow
-- expanded documentation and architecture notes
-
-## Contributing
-
-Contributions are welcome. To contribute:
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Run validation and build checks
-5. Open a pull request with a clear summary
-
-Suggested validation steps:
-```bash
-npm run typecheck
-npm run build
-```
-
-## License
-
-This repository includes a `COPYRIGHT` notice and may carry additional legal restrictions depending on the project’s distribution model. Please review the repository files carefully before using, copying, modifying, or redistributing the project.
-
-If the project is intended to be open source, it is recommended that a clear license file such as `LICENSE` or `LICENSE.md` be added with explicit terms.
-
-## Disclaimer
-
-This project is under active development. Features, architecture, and capabilities may change as the product evolves.
-
-## Contact
-
-For questions, issues, or collaboration requests, please use the repository's GitHub Issues or discussion channels if available.
+- **DPI Bypass** — SNI split, TTL fake, packet fragmentation via WinDivert
+- **WireGuard VPN** — Built-in tunnel management, no external client required
+- **Secure DNS** — Cloudflare (1.1.1.1), Google (8.8.8.8), Quad9, AdGuard, OpenDNS
+- **Local DoH Proxy** — Runs on `127.0.0.1:53`, resolves via DNS-over-HTTPS to bypass ISP DNS poisoning
+- **Adblock / Tracker Blocking** — Built-in filter engine with customizable domain lists
+- **Split Tunnel** — Route only specific apps or domains through the VPN
+- **Privacy Dashboard** — Live protection feed, stats, and connection log
 
 ---
 
-If you want, I can also generate:
-- a more marketing-style README,
-- a more technical README,
-- or a shorter GitHub-ready version optimized for public visibility.
+## Architecture
+
+```
+┌─────────────────────────────────────────────┐
+│           Electron UI  (React + Vite)        │
+├─────────────────────────────────────────────┤
+│        IPC Bridge  (electron/main.cjs)       │
+├─────────────────────────────────────────────┤
+│   Go DPI Engine  (backend/k_main.exe)        │
+│   WinDivert · SNI-split · TTL-fake · DoH    │
+└─────────────────────────────────────────────┘
+```
+
+**Frontend:** Electron · React 18 · TypeScript · Vite · Tailwind CSS  
+**Engine:** Go · WinDivert · WireGuard
+
+---
+
+## Project Structure
+
+```
+bendswitch-desktop/
+├── backend/           # Pre-built DPI engine binaries (k_main.exe + WinDivert)
+├── go-backend/        # Go source code for the DPI engine
+├── electron/          # Electron main process, IPC, tray
+├── src/               # React frontend (pages, store, components)
+├── scripts/           # Build and packaging scripts
+├── build/             # Icons and installer resources
+├── bendswitch-dpi-baslat.bat   # One-click DPI launcher (auto UAC)
+└── baslat.bat         # Developer menu (dev server, build, diagnostics)
+```
+
+---
+
+## Development Setup
+
+Requirements: **Node.js 18+**, **Go 1.20+**, **Windows**
+
+```bash
+npm install       # Install UI dependencies
+npm run dev       # Start Electron + Vite dev server
+npm run typecheck # TypeScript check
+npm run build:win # Build NSIS installer
+```
+
+---
+
+## Contributing
+
+1. Fork the repo
+2. Create a feature branch
+3. Run `npm run typecheck && npm run build`
+4. Open a pull request
+
+---
+
+## License
+
+See [COPYRIGHT](./COPYRIGHT) for terms.
+
+---
+
+## Disclaimer
+
+BendSwitch is intended for use in regions where DPI-based censorship restricts access to legitimate services. Use responsibly and in accordance with local laws.
