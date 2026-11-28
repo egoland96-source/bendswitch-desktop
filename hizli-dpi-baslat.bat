@@ -149,6 +149,6 @@ echo --------------------------------------------------------
 echo.
 
 cd /d "%K_BACKEND_DIR%"
-"%K_MAIN_PATH%" --method=1 --adblock=true --fake=true --global=true --mode=full --sni-split
+"%K_MAIN_PATH%"
 
 pause
